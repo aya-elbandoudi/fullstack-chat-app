@@ -41,11 +41,39 @@ export const sendMessage = async (req, res) => {
     const { id: receiverId } = req.params;
     const senderId = req.user._id;
 
-    let imageUrl;
+    console.log("Request body size:", JSON.stringify(req.body).length, "bytes");
+    console.log("Has text:", !!text, "Has image:", !!image);
+
+    let imageUrl = null;
+    
     if (image) {
-      // Upload base64 image to cloudinary
-      const uploadResponse = await cloudinary.uploader.upload(image);
-      imageUrl = uploadResponse.secure_url;
+      console.log("Image data length:", image.length, "bytes");
+      console.log("Image starts with:", image.substring(0, 50));
+      
+      // Check if Cloudinary is configured
+      const hasCloudinaryConfig = process.env.CLOUDINARY_CLOUD_NAME && 
+                                  process.env.CLOUDINARY_API_KEY && 
+                                  process.env.CLOUDINARY_API_SECRET &&
+                                  process.env.CLOUDINARY_CLOUD_NAME !== 'your_cloud_name_here';
+      
+      if (hasCloudinaryConfig) {
+        // Use Cloudinary if configured
+        try {
+          console.log("Uploading image to Cloudinary...");
+          const uploadResponse = await cloudinary.uploader.upload(image);
+          imageUrl = uploadResponse.secure_url;
+          console.log("Image uploaded successfully to Cloudinary:", imageUrl);
+        } catch (uploadError) {
+          console.error("Cloudinary upload error:", uploadError.message);
+          // Fallback to storing base64 in MongoDB
+          console.log("Falling back to storing image in MongoDB");
+          imageUrl = image;
+        }
+      } else {
+        // Store base64 image directly in MongoDB (for testing/development)
+        console.log("Cloudinary not configured, storing image directly in database");
+        imageUrl = image;
+      }
     }
 
     const newMessage = new Message({
@@ -56,6 +84,7 @@ export const sendMessage = async (req, res) => {
     });
 
     await newMessage.save();
+    console.log("Message saved to database successfully");
 
     const receiverSocketId = getReceiverSocketId(receiverId);
     if (receiverSocketId) {
@@ -64,7 +93,8 @@ export const sendMessage = async (req, res) => {
 
     res.status(201).json(newMessage);
   } catch (error) {
-    console.log("Error in sendMessage controller: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    console.error("Error in sendMessage controller:", error);
+    console.error("Error stack:", error.stack);
+    res.status(500).json({ error: "Internal server error", message: error.message });
   }
 };

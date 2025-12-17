@@ -36,10 +36,19 @@ export const useChatStore = create((set, get) => ({
   sendMessage: async (messageData) => {
     const { selectedUser, messages } = get();
     try {
+      console.log("Sending message:", { 
+        hasImage: !!messageData.image, 
+        hasText: !!messageData.text,
+        imageLength: messageData.image ? messageData.image.length : 0 
+      });
       const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, messageData);
+      console.log("Message sent successfully:", res.data);
       set({ messages: [...messages, res.data] });
     } catch (error) {
-      toast.error(error.response.data.message);
+      console.error("Send message error:", error.response?.data || error.message);
+      console.error("Full error:", error);
+      const errorMsg = error.response?.data?.message || error.response?.data?.details || error.response?.data?.error || "Failed to send message";
+      toast.error(errorMsg);
     }
   },
 

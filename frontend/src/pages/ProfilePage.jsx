@@ -1,24 +1,91 @@
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { Camera, Mail, User } from "lucide-react";
+import toast from "react-hot-toast";
 
 const ProfilePage = () => {
   const { authUser, isUpdatingProfile, updateProfile } = useAuthStore();
   const [selectedImg, setSelectedImg] = useState(null);
 
+  const compressImage = (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new window.Image();
+        img.src = event.target.result;
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          
+          // Define max dimensions for profile picture
+          const MAX_WIDTH = 400;
+          const MAX_HEIGHT = 400;
+          
+          let width = img.width;
+          let height = img.height;
+          
+          // Calculate new dimensions
+          if (width > MAX_WIDTH || height > MAX_HEIGHT) {
+            const ratio = Math.min(MAX_WIDTH / width, MAX_HEIGHT / height);
+            width = Math.floor(width * ratio);
+            height = Math.floor(height * ratio);
+          }
+          
+          // Validate dimensions
+          if (width <= 0 || height <= 0) {
+            width = img.width;
+            height = img.height;
+          }
+          
+          canvas.width = width;
+          canvas.height = height;
+          
+          // Draw resized image
+          ctx.drawImage(img, 0, 0, width, height);
+          
+          try {
+            // Convert to base64 with reduced quality
+            const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+            resolve(compressedBase64);
+          } catch (canvasError) {
+            console.error("Canvas error:", canvasError);
+            resolve(event.target.result);
+          }
+        };
+        img.onerror = () => {
+          console.error("Image loading error");
+          resolve(event.target.result);
+        };
+      };
+      reader.onerror = reject;
+    });
+  };
+
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select an image file");
+      return;
+    }
 
-    const reader = new FileReader();
+    // Check file size (max 5MB before compression)
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    if (file.size > maxSize) {
+      toast.error("Image too large. Please select an image under 5MB");
+      return;
+    }
 
-    reader.readAsDataURL(file);
-
-    reader.onload = async () => {
-      const base64Image = reader.result;
-      setSelectedImg(base64Image);
-      await updateProfile({ profilePic: base64Image });
-    };
+    try {
+      const compressedImage = await compressImage(file);
+      setSelectedImg(compressedImage);
+      await updateProfile({ profilePic: compressedImage });
+    } catch (error) {
+      console.error("Failed to process image:", error);
+      toast.error("Failed to process image");
+    }
   };
 
   return (

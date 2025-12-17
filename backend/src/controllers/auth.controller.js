@@ -87,24 +87,85 @@ export const logout = (req, res) => {
 
 export const updateProfile = async (req, res) => {
   try {
+    console.log("=== UPDATE PROFILE REQUEST ===");
+    console.log("Request body keys:", Object.keys(req.body));
+    console.log("User ID:", req.user?._id);
+    
     const { profilePic } = req.body;
     const userId = req.user._id;
 
     if (!profilePic) {
+      console.log("No profile pic provided");
       return res.status(400).json({ message: "Profile pic is required" });
     }
 
-    const uploadResponse = await cloudinary.uploader.upload(profilePic);
+    console.log("Updating profile picture for user:", userId);
+    console.log("Profile pic data length:", profilePic.length, "bytes");
+    console.log("Profile pic data size:", (profilePic.length / 1024 / 1024).toFixed(2), "MB");
+
+    // Check if image is too large for MongoDB (16MB document limit)
+    const maxSizeBytes = 10 * 1024 * 1024; // 10MB to be safe
+    if (profilePic.length > maxSizeBytes) {
+      console.error("Profile picture too large:", (profilePic.length / 1024 / 1024).toFixed(2), "MB");
+      return res.status(400).json({ 
+        message: "Image is too large. Please select a smaller image or configure Cloudinary for cloud storage."
+      });
+    }
+
+    let profilePicUrl;
+    
+    // Check if Cloudinary is configured
+    const hasCloudinaryConfig = process.env.CLOUDINARY_CLOUD_NAME && 
+                                process.env.CLOUDINARY_API_KEY && 
+                                process.env.CLOUDINARY_API_SECRET &&
+                                process.env.CLOUDINARY_CLOUD_NAME !== 'your_cloud_name_here';
+    
+    console.log("Cloudinary configured:", hasCloudinaryConfig);
+    
+    if (hasCloudinaryConfig) {
+      // Use Cloudinary if configured
+      try {
+        console.log("Uploading profile picture to Cloudinary...");
+        const uploadResponse = await cloudinary.uploader.upload(profilePic);
+        profilePicUrl = uploadResponse.secure_url;
+        console.log("Profile picture uploaded successfully to Cloudinary:", profilePicUrl);
+      } catch (uploadError) {
+        console.error("Cloudinary upload error:", uploadError.message);
+        console.error("Cloudinary error stack:", uploadError.stack);
+        // Fallback to storing base64 in MongoDB
+        console.log("Falling back to storing profile picture in MongoDB");
+        profilePicUrl = profilePic;
+      }
+    } else {
+      // Store base64 image directly in MongoDB (for testing/development)
+      console.log("Cloudinary not configured, storing profile picture directly in database");
+      profilePicUrl = profilePic;
+    }
+
+    console.log("Attempting to update user in database...");
+    console.log("Profile pic URL length:", profilePicUrl?.length || 0);
+    
     const updatedUser = await User.findByIdAndUpdate(
       userId,
-      { profilePic: uploadResponse.secure_url },
+      { profilePic: profilePicUrl },
       { new: true }
-    );
+    ).select("-password");
 
+    if (!updatedUser) {
+      console.error("User not found in database:", userId);
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    console.log("Profile updated successfully for user:", updatedUser._id);
+    console.log("=== UPDATE PROFILE SUCCESS ===");
     res.status(200).json(updatedUser);
   } catch (error) {
-    console.log("error in update profile:", error);
-    res.status(500).json({ message: "Internal server error" });
+    console.error("=== ERROR IN UPDATE PROFILE ===");
+    console.error("Error type:", error.name);
+    console.error("Error message:", error.message);
+    console.error("Error stack:", error.stack);
+    console.error("================================");
+    res.status(500).json({ message: "Internal server error", error: error.message });
   }
 };
 
