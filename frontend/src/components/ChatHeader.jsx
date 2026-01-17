@@ -3,8 +3,17 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 
 const ChatHeader = () => {
-  const { selectedUser, setSelectedUser } = useChatStore();
+  const { selectedUser, selectedGroup, setSelectedUser, setSelectedGroup } = useChatStore();
   const { onlineUsers } = useAuthStore();
+
+  const chatEntity = selectedUser || selectedGroup;
+
+  if (!chatEntity) return null;
+
+  const handleClose = () => {
+    if (selectedUser) setSelectedUser(null);
+    if (selectedGroup) setSelectedGroup(null);
+  };
 
   return (
     <div className="p-2.5 border-b border-base-300">
@@ -13,21 +22,21 @@ const ChatHeader = () => {
           {/* Avatar */}
           <div className="avatar">
             <div className="size-10 rounded-full relative">
-              <img src={selectedUser.profilePic || "/avatar.png"} alt={selectedUser.fullName} />
+              <img src={chatEntity.profilePic || (selectedUser ? "/avatar.png" : "/group.png")} alt={chatEntity.name || chatEntity.fullName} />
             </div>
           </div>
 
-          {/* User info */}
+          {/* Entity info */}
           <div>
-            <h3 className="font-medium">{selectedUser.fullName}</h3>
+            <h3 className="font-medium">{chatEntity.name || chatEntity.fullName}</h3>
             <p className="text-sm text-base-content/70">
-              {onlineUsers.includes(selectedUser._id) ? "Online" : "Offline"}
+              {selectedUser ? (onlineUsers.includes(selectedUser._id) ? "Online" : "Offline") : `${chatEntity.members?.length || 0} members`}
             </p>
           </div>
         </div>
 
         {/* Close button */}
-        <button onClick={() => setSelectedUser(null)}>
+        <button onClick={handleClose}>
           <X />
         </button>
       </div>

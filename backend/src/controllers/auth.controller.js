@@ -177,3 +177,53 @@ export const checkAuth = (req, res) => {
     res.status(500).json({ message: "Internal Server Error" });
   }
 };
+
+export const togglePinContact = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { contactId } = req.body;
+
+    console.log("[TOGGLE PIN] User ID:", userId);
+    console.log("[TOGGLE PIN] Contact ID:", contactId);
+
+    if (!contactId) {
+      console.log("[TOGGLE PIN] Contact ID is missing");
+      return res.status(400).json({ message: "Contact ID is required" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      console.log("[TOGGLE PIN] User not found:", userId);
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    console.log("[TOGGLE PIN] Current pinned contacts:", user.pinnedContacts);
+
+    // Convertir contactId en string pour la comparaison
+    const contactIdStr = contactId.toString();
+    const isPinned = user.pinnedContacts.some(id => id.toString() === contactIdStr);
+
+    console.log("[TOGGLE PIN] Is pinned:", isPinned);
+
+    if (isPinned) {
+      // Dépingler le contact
+      user.pinnedContacts = user.pinnedContacts.filter(id => id.toString() !== contactIdStr);
+    } else {
+      // Épingler le contact
+      user.pinnedContacts.push(contactId);
+    }
+
+    await user.save();
+    console.log("[TOGGLE PIN] Updated pinned contacts:", user.pinnedContacts);
+
+    res.status(200).json({ 
+      message: isPinned ? "Contact unpinned" : "Contact pinned", 
+      pinnedContacts: user.pinnedContacts,
+      success: true
+    });
+  } catch (error) {
+    console.error("[TOGGLE PIN] Error:", error.message);
+    console.error("[TOGGLE PIN] Stack:", error.stack);
+    res.status(500).json({ message: "Internal server error", error: error.message });
+  }
+};
